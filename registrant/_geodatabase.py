@@ -1,23 +1,20 @@
 # -*- coding: UTF-8 -*-
 """Geodatabase class representing an Esri geodatabase."""
-from __future__ import print_function
 import os
 import datetime
 import tempfile
-import pkgutil
+import importlib.util
 
 from xml.etree import ElementTree
 from collections import OrderedDict, defaultdict
 
-arcpy_loader = pkgutil.find_loader('arcpy')
-if arcpy_loader:
+arcpy_found = importlib.util.find_spec('arcpy') is not None
+if arcpy_found:
     import arcpy
     arcpy.env.overwriteOutput = True
-    arcpy_found = True
 else:
-    arcpy_found = False
-    import ogr
-    import json
+    from osgeo import ogr
+    ogr.UseExceptions()
 
 from registrant._data_objects import (
     Table,
@@ -42,7 +39,7 @@ from registrant._config import ESRI_GDB_REPLICA_INF_DATE
 
 
 ########################################################################
-class Geodatabase(object):
+class Geodatabase:
     """Geodatabase object."""
 
     def __init__(self, path):
@@ -92,38 +89,40 @@ class Geodatabase(object):
                 # need at least Standard license of ArcGIS Desktop
                 # to run this GP tool
                 if arcpy.ProductInfo() in ('ArcEditor', 'ArcInfo'):
-                    if not hasattr(arcpy, 'ExportReplicaSchema_management'):
-                        # ArcGIS Pro at 1.2 did not have this GP tool
-                        return
                     replica_schema_xml = os.path.join(tempfile.gettempdir(),
                                                       'ReplicaSchema.xml')
-                    arcpy.ExportReplicaSchema_management(
+                    arcpy.management.ExportReplicaSchema(
                         in_geodatabase=self.path,
                         output_replica_schema_file=replica_schema_xml,
                         in_replica=replica.name,
                     )
-                    with open(replica_schema_xml, 'r') as fh:
-                        schema_xml_data = fh.readlines()[0]
+                    xml = ElementTree.parse(replica_schema_xml).getroot()
                     try:
                         os.remove(replica_schema_xml)
-                    except Exception:
+                    except OSError:
                         pass
-                    xml = ElementTree.fromstring(schema_xml_data)
-                    od['Creation date'] = xml.find('WorkspaceDefinition').find(
-                        'GPReplica').find('CreationDate').text.replace(
-                            'T', ' ')
+                    try:
+                        gp_replica = xml.find('WorkspaceDefinition').find(
+                            'GPReplica')
+                        od['Creation date'] = gp_replica.find(
+                            'CreationDate').text.replace('T', ' ')
 
-                    datasets = xml.find('WorkspaceDefinition').find(
-                        'GPReplica').find('GPReplicaDescription').find(
-                            'GPReplicaDatasets')
-                    datasets_pairs = sorted(
-                        ((d.find('DatasetName').text, d.find('TargetName').text)
-                         for d in datasets.getchildren()),
-                        key=lambda pair: pair[0].lower())
+                        datasets = gp_replica.find(
+                            'GPReplicaDescription').find('GPReplicaDatasets')
+                        datasets_pairs = sorted(
+                            ((d.find('DatasetName').text,
+                              d.find('TargetName').text)
+                             for d in list(datasets)),
+                            key=lambda pair: pair[0].lower())
 
-                    od['Datasets'] = '<br>'.join([
-                        '{0} -> {1}'.format(i[0], i[1]) for i in datasets_pairs
-                    ])
+                        od['Datasets'] = '<br>'.join([
+                            '{0} -> {1}'.format(i[0], i[1])
+                            for i in datasets_pairs
+                        ])
+                    except AttributeError:
+                        # replica schema XML layout not recognized
+                        od['Creation date'] = ''
+                        od['Datasets'] = ''
 
                 replicas_props.append(od)
         return replicas_props
@@ -138,8 +137,10 @@ class Geodatabase(object):
                 od = OrderedDict()
                 for k, v in GDB_VERSION_PROPS.items():
                     if k in ('ancestors', 'children'):
-                        prop_value = ', '.join(
-                            [s.name for s in getattr(version, k) if s])
+                        prop_value = ', '.join([
+                            getattr(s, 'name', str(s))
+                            for s in (getattr(version, k, None) or []) if s
+                        ])
                         od[v] = prop_value
                     else:
                         prop_value = getattr(version, k, '')
@@ -316,7 +317,7 @@ class Geodatabase(object):
                 fcs.append(od)
 
         else:
-            ds = ogr.Open(self.path, 0)
+            ds = self.ds
             fcs_names = [
                 ds.GetLayerByIndex(i).GetName()
                 for i in range(0, ds.GetLayerCount())
@@ -346,15 +347,15 @@ class Geodatabase(object):
         """Get the full geodatabase metadata as a list of xml objects."""
         metadata = None
         if not self.arcpy_found:
-            res = self.ds.ExecuteSQL('select * from GDB_Items')
-            res.CommitTransaction()
+            res = self.ds.ExecuteSQL('select Definition from GDB_Items')
             metadata = []
-            for _i in range(0, res.GetFeatureCount()):
-                item = json.loads(res.GetNextFeature().
-                                  ExportToJson())['properties']['Definition']
-                if item:
-                    xml = ElementTree.fromstring(item)
-                    metadata.append(xml)
+            try:
+                for feature in res:
+                    item = feature.GetField('Definition')
+                    if item:
+                        metadata.append(ElementTree.fromstring(item))
+            finally:
+                self.ds.ReleaseResultSet(res)
         return metadata
 
     # ----------------------------------------------------------------------
@@ -364,7 +365,7 @@ class Geodatabase(object):
             if item.tag == 'DEWorkspace':
                 return item
 
-        # ----------------------------------------------------------------------
+    # ----------------------------------------------------------------------
     def _ogr_get_domains(self):
         """Get an xml object with the geodatase domains metadata."""
         domains = defaultdict(list)
@@ -403,23 +404,25 @@ class Geodatabase(object):
     def _get_release(self):
         """Get geodatabase release version."""
         if self.arcpy_found:
-            return GDB_RELEASE.get(arcpy.Describe(self.path).release, '')
+            release = getattr(arcpy.Describe(self.path), 'release', '') or ''
         else:
             xml = self._ogr_get_geodatabase()
-            return GDB_RELEASE.get(
-                ','.join([
-                    xml.find('MajorVersion').text,
-                    xml.find('MinorVersion').text,
-                    xml.find('BugfixVersion').text,
-                ]), '')
+            if xml is None:
+                return ''
+            release = ','.join([
+                xml.find('MajorVersion').text,
+                xml.find('MinorVersion').text,
+                xml.find('BugfixVersion').text,
+            ])
+        return GDB_RELEASE.get(release, release)
 
     # ----------------------------------------------------------------------
     def _get_wkspc_type(self):
         """Get geodatabase workspace type."""
         if self.arcpy_found:
-            return [
-                value for key, value in GDB_WKSPC_TYPE.items() if key.lower() in
-                arcpy.Describe(self.path).workspaceFactoryProgID.lower()
-            ][0]
-        else:
-            return 'File geodatabase'
+            prog_id = arcpy.Describe(self.path).workspaceFactoryProgID or ''
+            for key, value in GDB_WKSPC_TYPE.items():
+                if key.lower() in prog_id.lower():
+                    return value
+            return prog_id
+        return 'File geodatabase'

@@ -9,14 +9,16 @@ from collections import OrderedDict
 GDB_RELEASE = {
     '2,2,0': 'ArcGIS Desktop 9.2',
     '2,3,0': 'ArcGIS Desktop 9.3, 9.3.1',
-    '3,0,0': 'ArcGIS Desktop 10.0+, ArcGIS Pro 1.2+',
+    '3,0,0': 'ArcGIS Desktop 10.0+, ArcGIS Pro',
 }
 
-# in_memory wkspc is not supported
+# in_memory/memory workspaces are not supported
+# personal geodatabases (.mdb) cannot be read by ArcGIS Pro
 GDB_WKSPC_TYPE = {
     'esriDataSourcesGDB.FileGDBWorkspaceFactory': 'File geodatabase',
     'esriDataSourcesGDB.AccessWorkspaceFactory': 'Personal geodatabase',
     'esriDataSourcesGDB.SdeWorkspaceFactory': 'Enterprise geodatabase',
+    'esriDataSourcesGDB.SqliteWorkspaceFactory': 'Mobile geodatabase',
 }
 
 GDB_PROPS = OrderedDict([
@@ -104,7 +106,11 @@ OGR_DOMAIN_PROPS_MAPPINGS = {
     'esriMPTAreaWeighted': 'AreaWeighted',
     'esriSPTGeometryRatio': 'GeometryRatio',
     'esriFieldTypeInteger': 'Long Integer',
-    'esriFieldTypeSmallInteger': 'Integer',
+    'esriFieldTypeSmallInteger': 'Short Integer',
+    'esriFieldTypeBigInteger': 'Big Integer',
+    'esriFieldTypeDateOnly': 'Date Only',
+    'esriFieldTypeTimeOnly': 'Time Only',
+    'esriFieldTypeTimestampOffset': 'Timestamp Offset',
     'esriFieldTypeSingle': 'Float',
     'esriFieldTypeDouble': 'Double',
     'esriFieldTypeString': 'String',

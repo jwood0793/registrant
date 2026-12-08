@@ -4,10 +4,9 @@
 These tests should be run using Python installation that has GDAL installed
 and no arcpy installed. Such installation is best created using Anaconda.
 """
-from __future__ import print_function
 import os
 import unittest
-import pkgutil
+import importlib.util
 
 from context import (
     registrant,
@@ -31,8 +30,7 @@ class SimpleGeodatabase(unittest.TestCase):
         Create a file geodatabase from .xml schema file and
         load .json look-up data.
         """
-        ogr_loader = pkgutil.find_loader('ogr')
-        if not ogr_loader:
+        if importlib.util.find_spec('osgeo') is None:
             self.skipTest(NO_OGR_ENV_MESSAGE)
 
         self.in_gdb, self.out_report_folder, self.json_results = prepare_test(

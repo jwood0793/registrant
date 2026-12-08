@@ -8,7 +8,7 @@ and their properties and build an HTML report file.
 import os
 import shutil
 import datetime
-import pkgutil
+import importlib.util
 import pandas as pd
 from registrant import _util_mappings as utils
 from registrant import _geodatabase
@@ -33,7 +33,7 @@ pd.set_option('display.width', 250)  # noqa: Z432
 
 
 ########################################################################
-class Reporter(object):
+class Reporter:
     """Reporter of geodatabase properties capable of creating .html reports."""
 
     # ----------------------------------------------------------------------
@@ -48,23 +48,20 @@ class Reporter(object):
             the template and styling files folder will be created
         """
         self.gdb_path = gdb_path
-        arcpy_loader = pkgutil.find_loader('arcpy')
-        if arcpy_loader:
-            self.arcpy_found = True
-        else:
-            self.arcpy_found = False
+        self.arcpy_found = importlib.util.find_spec('arcpy') is not None
 
-        if not self.arcpy_found and not gdb_path.endswith('.gdb'):
+        if not self.arcpy_found and not gdb_path.rstrip('\\/').lower(
+        ).endswith('.gdb'):
             raise ValueError(OGR_GDB_SUPPORT_MESSAGE)
 
         self._out_report_folder = os.path.join(
             out_report_folder_path,
-            os.path.basename(gdb_path).replace('.', '_'),
+            os.path.basename(gdb_path.rstrip('\\/')).replace('.', '_'),
             os.path.basename(REPORT_DATA_FOLDER_PATH),
         )
 
         if not os.path.exists(out_report_folder_path):
-            os.mkdir(out_report_folder_path)
+            os.makedirs(out_report_folder_path)
         else:
             if os.path.exists(self._out_report_folder):
                 shutil.rmtree(self._out_report_folder)
@@ -275,10 +272,13 @@ class Reporter(object):
 
         Used to get `Yes` from `True` and `No` from `False`.
         """
-        return df.replace({
-            col: utils.BOOL_TO_YESNO_MAPPER
-            for col in df.select_dtypes([bool])
-        })
+        df = df.copy()
+        for col in df.columns:
+            if df[col].map(lambda v: isinstance(v, bool)).any():
+                df[col] = df[col].map(
+                    lambda v: utils.BOOL_TO_YESNO_MAPPER.get(v, v)
+                    if isinstance(v, bool) else v)
+        return df
 
     # ----------------------------------------------------------------------
     def _report_overview(self):
@@ -328,7 +328,9 @@ class Reporter(object):
             return
 
         df = pd.DataFrame.from_dict(domains).sort_values(by='Name')
-        df['Range'].fillna(value='', inplace=True)
+        df['Range'] = df['Range'].map(
+            lambda v: '' if v is None or (isinstance(v, float) and v != v)
+            else v)
 
         if do_report_domains:
             for domain_name in sorted(
@@ -340,7 +342,7 @@ class Reporter(object):
                     report_path=self.report_file_path)
 
             _build_html.add_div_to_html_page(
-                df=df.drop('Coded values', 1),
+                df=df.drop(columns='Coded values'),
                 section_header_id='domains',
                 section_title='Domains',
                 report_path=self.report_file_path)
@@ -433,16 +435,18 @@ class Reporter(object):
 
                 if do_report_tables_indexes and self.arcpy_found:
                     table_indexes = self._get_table_indexes(table_name)
-                    if do_report_tables_fields is not None:
-                        section_title = 'Indexes'
-                    else:
-                        section_title = 'Indexes ({0})'.format(table_name)
-                    _build_html.add_div_to_html_page(
-                        table_indexes,
-                        section_header_id=table_name,
-                        section_title=section_title,
-                        header_size='h4',
-                        report_path=self.report_file_path)
+                    if table_indexes is not None:
+                        if do_report_tables_fields:
+                            section_title = 'Indexes'
+                        else:
+                            section_title = 'Indexes ({0})'.format(
+                                table_name)
+                        _build_html.add_div_to_html_page(
+                            table_indexes,
+                            section_header_id=table_name,
+                            section_title=section_title,
+                            header_size='h4',
+                            report_path=self.report_file_path)
         return
 
     # ---------------------------------------------------------------------
@@ -456,8 +460,8 @@ class Reporter(object):
         """Report feature classes information."""
         fcs = self.gdb.get_feature_classes()
         if fcs:
+            fcs_info = self._get_fcs_info(fcs)
             if do_report_fcs:
-                fcs_info = self._get_fcs_info(fcs)
                 _build_html.add_div_to_html_page(
                     fcs_info,
                     section_header_id='fcs',
@@ -539,7 +543,9 @@ class Reporter(object):
 
         # when there is a dataset with no fields
         if not df_fields.empty:
-            df_fields['Default value'].fillna(value='', inplace=True)
+            df_fields['Default value'] = df_fields['Default value'].map(
+                lambda v: '' if v is None or (isinstance(v, float) and v != v)
+                else v)
         else:
             df_fields = None
         return df_fields

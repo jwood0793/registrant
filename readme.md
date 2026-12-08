@@ -1,5 +1,3 @@
-[![Language grade: Python](https://img.shields.io/lgtm/grade/python/g/AlexArcPy/registrant.svg?logo=lgtm&logoWidth=18)](https://lgtm.com/projects/g/AlexArcPy/registrant/context:python)
-
 ### General
 
 This Python package is used for generating HTML reports about the contents of Esri geodatabases. It supports working with Esri personal/file geodatabases as well as RDBMS enterprise geodatabases (however, it also works with RDBMS databases that were not geodatabase enabled).
@@ -12,14 +10,34 @@ Example of report:
 
 In order to use this tool, you would need to have *either*:
 
-* ArcGIS Desktop, ArcGIS Server or ArcGIS Pro installed (for `arcpy` package). You will be able to run the tool with ArcGIS Desktop/Server Python 2.7 as well as ArcGIS Pro Python 3.5+.
-* GDAL (for `ogr` package). This means you will be able to run the tool without having any Esri software installed. However, only file geodatabases are supported for reporting with GDAL.
+* ArcGIS Pro 3.x (for the `arcpy` package). This fork has been updated for the Python 3 environment that ships with current ArcGIS Pro releases (Pro 3.6 ships Python 3.13 and pandas 2.3). ArcMap / ArcGIS Desktop and Python 2.7 are no longer supported.
+* GDAL 3.x (for the `osgeo.ogr` package). This means you will be able to run the tool without having any Esri software installed. However, only file geodatabases are supported for reporting with GDAL.
 
-The code written is a valid Python 2 as well as Python 3 code, so using the tool in both environments is supported. You will need `pandas` and `beatifulSoup` Python packages which can be installed from `pip` if you are ArcGIS Desktop/Server user or using `conda` if you are ArcGIS Pro or Anaconda user. See [Installing Packages](https://packaging.python.org/tutorials/installing-packages/) in the Python documentation (for ArcGIS Desktop users) and [Install a package](https://conda.io/docs/using/pkgs.html#install-a-package) in the Conda documentation (for ArcGIS Pro and Anaconda users) to get help.
+ArcGIS Pro's default `arcgispro-py3` environment already includes `pandas` and `beautifulsoup4`, so nothing needs to be installed to run the tool from Pro.
 
 If the package is able to import `arcpy`, then it will use `arcpy` because it provides a more complete view into your geodatabase. The most time is spent in `arcpy` describe and listing functions iterating the datasets and pulling all the relevant information.
 
-If `arcpy` is not found in your system, then the package will try to import `ogr`. The [`OpenFileGDB`](http://www.gdal.org/drv_openfilegdb.html) driver is used to access the key information about the geodatabase and its items. Please keep in mind that when using `ogr`, no information about tables/feature classes indexes and subtypes will be reported and many of the ArcGIS specific properties won't be shown either.
+If `arcpy` is not found in your system, then the package will import `ogr` from GDAL's `osgeo` package. The [`OpenFileGDB`](https://gdal.org/drivers/vector/openfilegdb.html) driver is used to access the key information about the geodatabase and its items. Please keep in mind that when using `ogr`, no information about tables/feature classes indexes and subtypes will be reported and many of the ArcGIS specific properties won't be shown either.
+
+Supported workspaces with `arcpy`: file geodatabases, mobile geodatabases (`.geodatabase`) and enterprise geodatabases (`.sde` connection files). Personal geodatabases (`.mdb`) cannot be read by ArcGIS Pro.
+
+### Using the tool in ArcGIS Pro
+
+1. Clone or download this repository.
+2. In ArcGIS Pro, open the Catalog pane, right-click **Toolboxes** > **Add Toolbox**, and pick `Registrant.pyt` from the repository folder.
+3. Run **Create Geodatabase Report**, choose the input geodatabase (or `.sde` connection file), an output folder, and which sections to include.
+
+The report opens in your web browser when the tool finishes. The toolbox loads the `registrant` package from the folder next to it, so it does not have to be installed.
+
+You can also run it from the Python window in Pro or from the Pro Python Command Prompt:
+
+```python
+import sys
+sys.path.insert(0, r"C:\path\to\registrant")  # not needed if installed with pip
+import registrant
+reporter = registrant.Reporter(r"C:\GIS\Production.gdb", r"C:\GIS\ReportFolder")
+reporter.gdb2html()
+```
 
 ### Output report
 
@@ -27,16 +45,18 @@ After HTML file is generated, you can open it in a web browser. The HTML file us
 
 ### Requirements
 
-* arcpy | GDAL 2.1.0
-* Python 2.7 | 3.5
-* pandas >= 0.20.1
-* beautifulsoup4 >= 4.6.0
+* ArcGIS Pro 3.x (`arcpy`) or GDAL 3.x (`osgeo.ogr`)
+* Python 3.9+
+* pandas >= 1.5 (tested with 2.3)
+* beautifulsoup4 >= 4.9
 
 ### Installation
 
-`python setup.py install`
+Installing is optional when you use the Python toolbox. To install the package into a Python environment:
 
-Please keep in mind that `arcpy` and `GDAL` won't be installed when installing the package. The `arcpy` package can be obtained by installing ArcGIS software and GDAL can be installed in many ways, for instance, using [Anaconda Navigator](https://docs.continuum.io/anaconda/navigator/) or using a [binary wheel](http://www.lfd.uci.edu/~gohlke/pythonlibs/#gdal).
+`python -m pip install .`
+
+The default `arcgispro-py3` environment is read-only, so install into a [cloned environment](https://pro.arcgis.com/en/pro-app/latest/arcpy/get-started/clone-an-environment.htm) if you want `import registrant` to work everywhere in Pro. `arcpy` and GDAL are not installed by this package. GDAL can be installed with `conda install -c conda-forge gdal`.
 
 ### Getting started
 
@@ -88,7 +108,7 @@ import registrant
 reporter = registrant.Reporter(
     r"C:\GIS\Production.gdb", r"C:\GIS\ReportFolder"
 )
-registrant.domains2html()
+reporter.domains2html()
 ```
 
 ### Architecture
@@ -152,6 +172,13 @@ Added in v0.7:
 
 * Redesigned architecture with the new public interface
 
+Added in v0.8 (this fork):
+
+* Works with ArcGIS Pro 3.x (Python 3.11 to 3.13, pandas 2.x, GDAL 3.x)
+* `Registrant.pyt` Python toolbox for running the report from ArcGIS Pro
+* Mobile geodatabase support and labels for the newer field types (Big Integer, Date Only, Time Only, Timestamp Offset)
+* Fixed reports failing when feature classes or indexes were left out of the report
+
 All fields in tables and feature classes have a property showing the order of the field (`UI order`) within the dataset as shown in the dataset properties window in ArcGIS Desktop or Pro that is the order in which the fields were added. This is the order in which fields appear when you open the Feature Class Properties or Table Properties window in ArcGIS Desktop or when you access the Fields window in ArcGIS Pro.
 
 As a note, Unicode characters are supported in geodatabase table names, field aliases and so forth. The web page should be drawn using the `utf-8` encoding. Should any characters appear strange, make sure you are viewing the report page in the proper encoding:
@@ -188,14 +215,10 @@ Take each domain > list all tables/fcs that use this domain > list all fields th
 
 ### Running tests locally
 
-1. Cd to the `tests` folder and run `coverage run -m unittest discover`. This will create a `.coverage` file which contains the metadata about code coverage.
+From the repository root, run `python -m pytest`.
 
-2. Cd to the `tests` folder and run `coverage html -d coverage_html`. This will generate a nice `.html` report highlighting the covered code. Calls to `arcpy` are excluded in the report thanks to the `.coveragerc` file.
-
-Keep in mind that you need to make sure that `arcpy` is not found when you run tests for OGR as this will make the tests fail.
-In Wing IDE, right-click OGR test files > `File Properties` menu > `Testing` tab > choose empty `Custom` for Python path for the Python environments used to run the OGR tests (Anaconda env). This will make sure ArcGIS paths won't be added to the `sys.path`.
-
-You also need to make sure that the right initial diretory used when starting the tests. In Wing IDE, go to the launch configuration properties and under the `Environment` tab, choose `Use default` for the `Initial Directory` property. This is required to be able to find the sample geodatabase files.
+* With the ArcGIS Pro Python environment, the `arcpy` tests run and the OGR tests are skipped. From the Python Command Prompt: `python -m pip install pytest` in a cloned environment, then `python -m pytest`.
+* With a Python environment that has GDAL and no `arcpy` (for example `conda create -n registrant -c conda-forge gdal pandas beautifulsoup4 pytest`), the OGR tests run and the `arcpy` tests are skipped.
 
 ### Issues
 

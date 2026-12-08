@@ -16,17 +16,17 @@ def parse_relclasses_from_html(html_file, json_file):
     Return information about objects based on the input parameters
     from the passed json file.
     """
-    with open(html_file, 'r') as fh:
+    with open(html_file, 'r', encoding='utf-8') as fh:
         page = BeautifulSoup(fh, HTML_PARSER)
 
-    relclasses_table = page.findAll(name='table')[1]
+    relclasses_table = page.find_all(name='table')[1]
 
     with open(json_file) as lookup:
         relclasses_info = json.load(lookup)['relclasses']
         headers = relclasses_info.keys()
 
     # test headers of the html table
-    html_headers = relclasses_table.findChildren(['th'])
+    html_headers = relclasses_table.find_all(['th'])
     headers_match = set(headers) == {
         th.string
         for th in [html_headers[0], html_headers[2], html_headers[3]]
@@ -39,12 +39,12 @@ def parse_relclasses_from_html(html_file, json_file):
         relclasses_info['Destination class names'],
     )
 
-    for relclass in relclasses_table.findChildren(['td']):
+    for relclass in relclasses_table.find_all(['td']):
         if relclass.text == name:
-            idx = relclasses_table.findChildren(['td']).index(relclass)
-            html_name = relclasses_table.findChildren(['td'])[idx].string
-            html_origin = relclasses_table.findChildren(['td'])[idx + 2].string
-            html_destination = relclasses_table.findChildren(
+            idx = relclasses_table.find_all(['td']).index(relclass)
+            html_name = relclasses_table.find_all(['td'])[idx].string
+            html_origin = relclasses_table.find_all(['td'])[idx + 2].string
+            html_destination = relclasses_table.find_all(
                 ['td'])[idx + 4].string
             break
 
@@ -64,10 +64,10 @@ def parse_domains_from_html(html_file, json_file):
     Return information about objects based on the input parameters
     from the passed json file.
     """
-    with open(html_file, 'r') as fh:
+    with open(html_file, 'r', encoding='utf-8') as fh:
         page = BeautifulSoup(fh, HTML_PARSER)
 
-    domains_table = page.findAll(name='table')[1]
+    domains_table = page.find_all(name='table')[1]
 
     with open(json_file) as lookup:
         domains_info = json.load(lookup)['domains']
@@ -76,7 +76,7 @@ def parse_domains_from_html(html_file, json_file):
     # test headers of the html table
     headers_match = set(headers) == {
         th.string
-        for th in domains_table.findChildren(['th'])[1:4]
+        for th in domains_table.find_all(['th'])[1:4]
     }
 
     # test row values of the html table
@@ -86,9 +86,9 @@ def parse_domains_from_html(html_file, json_file):
         domains_info['Description'],
     )
     row_values_match = all([
-        name == domains_table.findChildren(['td'])[1].string,
-        dtype == domains_table.findChildren(['td'])[2].string,
-        desc == domains_table.findChildren(['td'])[3].string,
+        name == domains_table.find_all(['td'])[1].string,
+        dtype == domains_table.find_all(['td'])[2].string,
+        desc == domains_table.find_all(['td'])[3].string,
     ])
     return (headers_match, row_values_match)
 
@@ -100,10 +100,10 @@ def parse_tables_from_html(html_file, json_file):
     Return information about objects based on the input parameters
     from the passed json file.
     """
-    with open(html_file, 'r') as fh:
+    with open(html_file, 'r', encoding='utf-8') as fh:
         page = BeautifulSoup(fh, HTML_PARSER)
 
-    gdbtables_table = page.findAll(name='table')[1]
+    gdbtables_table = page.find_all(name='table')[1]
 
     with open(json_file) as lookup:
         tables_info = json.load(lookup)['tables']
@@ -112,7 +112,7 @@ def parse_tables_from_html(html_file, json_file):
     # test headers of the html table
     headers_match = set(headers) == {
         th.string
-        for th in gdbtables_table.findChildren(['th'])[0:3]
+        for th in gdbtables_table.find_all(['th'])[0:3]
     }
 
     # test row values of the html table
@@ -122,9 +122,9 @@ def parse_tables_from_html(html_file, json_file):
         tables_info['ObjectID'],
     )
     row_values_match = all([
-        name == gdbtables_table.findChildren(['td'])[0].string,
-        alias == gdbtables_table.findChildren(['td'])[1].string,
-        oid == gdbtables_table.findChildren(['td'])[2].string,
+        name == gdbtables_table.find_all(['td'])[0].string,
+        alias == gdbtables_table.find_all(['td'])[1].string,
+        oid == gdbtables_table.find_all(['td'])[2].string,
     ])
     return (headers_match, row_values_match)
 
@@ -136,17 +136,17 @@ def parse_fcs_from_html(html_file, json_file):
     Return information about objects based on the input parameters
     from the passed json file.
     """
-    with open(html_file, 'r') as fh:
+    with open(html_file, 'r', encoding='utf-8') as fh:
         page = BeautifulSoup(fh, HTML_PARSER)
 
-    fcs_table = page.findAll(name='table')[1]
+    fcs_table = page.find_all(name='table')[1]
 
     with open(json_file) as lookup:
         fcs_info = json.load(lookup)['fcs']
         headers = fcs_info.keys()
 
     # test headers of the html table
-    html_headers = fcs_table.findChildren(['th'])
+    html_headers = fcs_table.find_all(['th'])
     string_headers = [th.string for th in html_headers]
 
     if 'Feature dataset' not in string_headers:  # ogr test
@@ -169,14 +169,14 @@ def parse_fcs_from_html(html_file, json_file):
 
     if 'Feature dataset' not in string_headers:  # ogr test
         row_values_match = all([
-            name == fcs_table.findChildren(['td'])[0].string,
-            feat_type == fcs_table.findChildren(['td'])[2].string,
-            shape_type == fcs_table.findChildren(['td'])[3].string,
+            name == fcs_table.find_all(['td'])[0].string,
+            feat_type == fcs_table.find_all(['td'])[2].string,
+            shape_type == fcs_table.find_all(['td'])[3].string,
         ])
     else:  # arcpy test
         row_values_match = all([
-            name == fcs_table.findChildren(['td'])[0].string,
-            feat_type == fcs_table.findChildren(['td'])[3].string,
-            shape_type == fcs_table.findChildren(['td'])[4].string,
+            name == fcs_table.find_all(['td'])[0].string,
+            feat_type == fcs_table.find_all(['td'])[3].string,
+            shape_type == fcs_table.find_all(['td'])[4].string,
         ])
     return (headers_match, row_values_match)

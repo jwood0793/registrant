@@ -1,3 +1,2 @@
 [run]
-omit =    
-    C:\Program Files (x86)\ArcGIS\Desktop10.5\*
+source = registrant
