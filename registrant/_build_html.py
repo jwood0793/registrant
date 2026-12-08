@@ -10,11 +10,10 @@ from registrant._config import (
 
 import os
 import shutil
-from codecs import open
 from bs4 import BeautifulSoup
 import pandas as pd
 # to not truncate string content when export pandas DataFrame to HTML
-pd.set_option('display.max_colwidth', -1)
+pd.set_option('display.max_colwidth', None)
 
 
 # ----------------------------------------------------------------------

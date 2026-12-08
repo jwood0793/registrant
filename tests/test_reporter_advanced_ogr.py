@@ -5,11 +5,10 @@ Geodatabase contains domains, tables, and feature classes.
 This test case is supposed to be run with a Python installation
 that have GDAL installed because OGR module is being used.
 """
-from __future__ import print_function
 
 import os
 import unittest
-import pkgutil
+import importlib.util
 
 from context import (
     registrant,
@@ -34,8 +33,7 @@ class SimpleGeodatabase(unittest.TestCase):
         Create a file geodatabase from .xml schema file and
         load .json look-up data.
         """
-        ogr_loader = pkgutil.find_loader('ogr')
-        if not ogr_loader:
+        if importlib.util.find_spec('osgeo') is None:
             self.skipTest(NO_OGR_ENV_MESSAGE)
 
         self.in_gdb, self.out_report_folder, self.json_results = prepare_test(

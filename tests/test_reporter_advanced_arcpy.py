@@ -5,11 +5,10 @@ Geodatabase contains domains, tables, and feature classes.
 This test case is supposed to be run with a Python installation
 present either in ArcGIS Desktop or ArcGIS Pro.
 """
-from __future__ import print_function
 
 import os
 import unittest
-import pkgutil
+import importlib.util
 
 from context import (
     registrant,
@@ -34,8 +33,7 @@ class SimpleGeodatabase(unittest.TestCase):
         Create a file geodatabase from .xml schema file and
         load .json look-up data.
         """
-        arcpy_loader = pkgutil.find_loader('arcpy')
-        if not arcpy_loader:
+        if importlib.util.find_spec('arcpy') is None:
             self.skipTest(NO_ARCPY_ENV_MESSAGE)
 
         self.in_gdb, self.out_report_folder, self.json_results = prepare_test(

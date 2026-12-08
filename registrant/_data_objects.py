@@ -10,17 +10,19 @@ from registrant._util_mappings import (
 )
 
 import os
-import operator
-import pkgutil
+import importlib.util
 from collections import OrderedDict
 
-arcpy_loader = pkgutil.find_loader('arcpy')
-if arcpy_loader:
+if importlib.util.find_spec('arcpy') is not None:
     import arcpy
+    ogr = None
+else:
+    arcpy = None
+    from osgeo import ogr
 
 
 ########################################################################
-class Describe(object):
+class Describe:
     """Describe object returned from `arcpy.Describe()` function."""
 
     def __init__(self, path):
@@ -31,13 +33,14 @@ class Describe(object):
         self.name = self._desc.name
         self.root = os.path.dirname(self.catalogPath)
 
-        if hasattr(arcpy.Describe(self.root),
-                   'datasetType'):  # 'FeatureDataset':
+        root_desc = arcpy.Describe(self.root)
+        if getattr(root_desc, 'datasetType', None) == 'FeatureDataset':
             self.wkspc = os.path.dirname(self.root)
-        else:  # FeatureClass
+        else:  # dataset in the geodatabase root
             self.wkspc = self.root
 
-        if 'Remote' in arcpy.Describe(self.wkspc).workspaceType:
+        if 'Remote' in getattr(arcpy.Describe(self.wkspc), 'workspaceType',
+                               ''):
             self.name = '.'.join(self.name.split('.')[1:])
 
 
@@ -53,7 +56,7 @@ class Dataset(Describe):
 
 
 ########################################################################
-class TableOgr(object):
+class TableOgr:
     """Table object stored in a file geodatabase accessible through OGR.
 
     Initialized from a geodatabase path and table name
@@ -137,15 +140,18 @@ class TableOgr(object):
         if item is not None:
             value = item.text
             return BOOL_TO_YESNO_MAPPER[
-                STRING_TO_BOOLEAN[value]] if is_bool else value
+                STRING_TO_BOOLEAN[value.lower()]] if is_bool else value
         return ''
 
     # ----------------------------------------------------------------------
     def _ogr_get_table_property(self, prop_name, is_bool=False):
         """Get property of a geodatabase table."""
-        value = self.table_metadata.find(prop_name).text
+        element = self.table_metadata.find(prop_name)
+        value = element.text if element is not None else None
         if is_bool:
-            return BOOL_TO_YESNO_MAPPER[STRING_TO_BOOLEAN[value]]
+            if value is None:
+                return ''
+            return BOOL_TO_YESNO_MAPPER[STRING_TO_BOOLEAN[value.lower()]]
         return value if value else ''
 
 
@@ -208,21 +214,26 @@ class Table(Dataset):
         """Get number of attachments stored for a table/feature class."""
         rel_classes = [
             os.path.join(self.root, rc)
-            for rc in getattr(self._desc, 'relationshipClassNames', [''])
+            for rc in (getattr(self._desc, 'relationshipClassNames', None)
+                       or [])
         ]
         for rc in rel_classes:
-            rc_desc = arcpy.Describe(rc)
-            if rc_desc.isAttachmentRelationship:
+            try:
+                rc_desc = arcpy.Describe(rc)
+            except (IOError, OSError, RuntimeError):
+                continue
+            if getattr(rc_desc, 'isAttachmentRelationship', False):
                 return int(
-                    arcpy.GetCount_management(
+                    arcpy.management.GetCount(
                         os.path.join(
                             self.root,
                             rc_desc.destinationClassNames[0])).getOutput(0))
+        return None
 
     # ----------------------------------------------------------------------
     def get_row_count(self):
         """Get number of rows in geodatabase table."""
-        return int(arcpy.GetCount_management(self.path).getOutput(0))
+        return int(arcpy.management.GetCount(self.path).getOutput(0))
 
 
 ########################################################################
@@ -239,8 +250,8 @@ class FeatureClass(Table):
         self.hasZ = getattr(self._desc, 'hasZ', '')
         self.hasSpatialIndex = getattr(self._desc, 'hasSpatialIndex', '')
         self.shapeFieldName = getattr(self._desc, 'shapeFieldName', '')
-        self.spatialReference = operator.attrgetter(
-            'spatialReference.factoryCode')(self._desc)
+        spatial_ref = getattr(self._desc, 'spatialReference', None)
+        self.spatialReference = getattr(spatial_ref, 'factoryCode', '')
         self.areaFieldName = getattr(self._desc, 'areaFieldName', '')
         self.geometryStorage = getattr(self._desc, 'geometryStorage', '')
         self.lengthFieldName = getattr(self._desc, 'lengthFieldName', '')
@@ -264,20 +275,22 @@ class FeatureClassOgr(TableOgr):
             'GlobalIDFieldName')
         self.featureType = self._ogr_get_table_property('FeatureType').replace(
             'esriFT', '')
-        self.shapeType = OGR_GEOMETRY_TYPES.get(self.layer.GetGeomType(),
-                                                'Unknown')
+        geom_type = self.layer.GetGeomType()
+        self.shapeType = OGR_GEOMETRY_TYPES.get(
+            ogr.GT_Flatten(geom_type), ogr.GeometryTypeToName(geom_type))
         self.hasM = self._ogr_get_table_property('HasM', True)
         self.hasZ = self._ogr_get_table_property('HasZ', True)
         self.hasSpatialIndex = self._ogr_get_table_property(
             'HasSpatialIndex', True)
         self.shapeFieldName = self.layer.GetGeometryColumn()
 
-        if self.layer.GetSpatialRef().IsProjected():
-            self.spatialReference = self.layer.GetSpatialRef().GetAttrValue(
-                'projcs')
+        spatial_ref = self.layer.GetSpatialRef()
+        if spatial_ref is None:
+            self.spatialReference = ''
+        elif spatial_ref.IsProjected():
+            self.spatialReference = spatial_ref.GetAttrValue('projcs')
         else:
-            self.spatialReference = self.layer.GetSpatialRef().GetAttrValue(
-                'geogcs')
+            self.spatialReference = spatial_ref.GetAttrValue('geogcs')
         self.areaFieldName = self._ogr_get_table_property('AreaFieldName')
         self.geometryStorage = ''
         self.lengthFieldName = self._ogr_get_table_property('LengthFieldName')
